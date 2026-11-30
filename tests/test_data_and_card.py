@@ -1,0 +1,54 @@
+import pytest
+
+from whisper_ml.data import speaker_split
+from whisper_ml.evaluate import summarize
+from whisper_ml.model_card import render
+
+
+def test_speaker_split_is_disjoint_and_deterministic():
+    speakers = [f"s{i % 8}" for i in range(100)]
+    train, valid, test = speaker_split(speakers)
+    assert len(train) == 6 and len(valid) == 1 and len(test) == 1
+    assert not (train & valid) and not (train & test) and not (valid & test)
+    assert speaker_split(list(reversed(speakers))) == (train, valid, test)
+
+
+def test_speaker_split_explicit():
+    train, valid, test = speaker_split(["a", "b", "c"], test=["a"], valid=["b"])
+    assert (train, valid, test) == ({"c"}, {"b"}, {"a"})
+
+
+def test_speaker_split_needs_training_speakers():
+    with pytest.raises(ValueError):
+        speaker_split(["a", "b"])
+
+
+def _results():
+    refs = ["മലയാളം ഭാഷ", "ഇത് ഒരു വാക്യം"]
+
+    def split(hyps):
+        examples = [{"ref": r, "hyp": h} for r, h in zip(refs, hyps, strict=True)]
+        return {"scores": summarize(refs, hyps, n_resamples=20), "examples": examples}
+
+    return {
+        "models": {
+            "ours": {"test": split(refs), "test_fleurs": split(["മലയാളം ഭാഷ", "ഇത് ഒരു"])},
+            "base": {"test": split(["മലയാലം ബാഷ", "ഇത് ഒരു വാക്യം"])},
+        }
+    }
+
+
+def test_summarize_has_three_normalizers():
+    s = _results()["models"]["base"]["test"]["scores"]
+    assert set(s) == {"raw", "malayalam", "whisper_basic"}
+    assert s["malayalam"]["wer"]["value"] == 40.0
+
+
+def test_model_card_uses_only_reported_numbers():
+    card = render(_results(), "ours", "base", "Suhail1011/whisper-ml", "openai/whisper-large-v3-turbo")
+    assert card.startswith("---\nlanguage: [ml]")
+    assert "model-index:" in card
+    assert "**this model**" in card and "`base` (zero-shot)" in card
+    assert "0.00 [0.00–0.00]" in card  # perfect hypotheses on IMaSC test
+    assert "40.00" in card
+    assert "FLEURS ml_in test" in card
