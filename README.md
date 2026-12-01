@@ -7,8 +7,24 @@ LoRA fine-tuning of `openai/whisper-large-v3-turbo` for Malayalam speech
 recognition, trainable on a **free Colab T4**, with an evaluation setup that
 reports numbers you can trust.
 
-> Results and the Hugging Face model link will be added here after the first
-> training run. No numbers are quoted until they come from `results.json`.
+**Model:** [Suhail1011/whisper-large-v3-turbo-malayalam](https://huggingface.co/Suhail1011/whisper-large-v3-turbo-malayalam)
+
+## Results (preliminary)
+
+First run: 2000 steps of decoder LoRA on a free Colab T4 (~2.5 h).
+
+| Validation step | WER (ml-norm) | CER (ml-norm) |
+|---|---|---|
+| 500 | 59.79 | 11.57 |
+| 1500 | 49.08 | 8.14 |
+| 2000 (final) | **47.46** | **7.88** |
+
+In-training validation on 500 clips from IMaSC speaker *Sonu*, who is not in
+the training set; corpus-level %, Malayalam-aware normalization. The checkpoint
+was selected on this set, so these numbers are optimistic. Test-set evaluation
+(held-out speaker *Vidhya* and FLEURS, against zero-shot `whisper-large-v3-turbo`,
+with bootstrap CIs) is pending; it ran out of free GPU time and will replace
+this table.
 
 ## Why another Malayalam Whisper?
 
