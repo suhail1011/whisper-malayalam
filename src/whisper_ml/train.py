@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
     p.add_argument("--output-dir")
     p.add_argument("--hub-model-id")
     p.add_argument("--no-lora", action="store_true")
+    p.add_argument("--eval-steps", type=int, help="also sets save_steps")
+    p.add_argument("--max-eval-samples", type=int)
     p.add_argument("--resume", action="store_true", help="resume from the last checkpoint in output_dir")
     args = p.parse_args(argv)
 
@@ -81,6 +83,10 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
             setattr(cfg, attr, getattr(args, name))
     if args.no_lora:
         cfg.use_lora = False
+    if args.eval_steps:
+        cfg.eval_steps = cfg.save_steps = args.eval_steps
+    if args.max_eval_samples:
+        cfg.data.max_eval_samples = args.max_eval_samples
 
     import torch
     from transformers import Seq2SeqTrainer, Seq2SeqTrainingArguments, WhisperForConditionalGeneration, WhisperProcessor
@@ -88,7 +94,9 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
     from .data import load_splits
 
     processor = WhisperProcessor.from_pretrained(cfg.base_model, language=cfg.language, task=cfg.task)
-    model = WhisperForConditionalGeneration.from_pretrained(cfg.base_model)
+    # transformers 5 loads the checkpoint's stored dtype (fp16 for Whisper) by default. Keep fp32 master
+    # weights: fp16 AMP handles speed, and generation during evaluation gets fp32 features.
+    model = WhisperForConditionalGeneration.from_pretrained(cfg.base_model, dtype=torch.float32)
     model.generation_config.language = cfg.language
     model.generation_config.task = cfg.task
     model.generation_config.forced_decoder_ids = None
@@ -167,7 +175,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
     out = Path(cfg.output_dir) / "final"
     if cfg.use_lora:
         model = model.merge_and_unload()
-    model.save_pretrained(out)
+    model.to(torch.float16).save_pretrained(out)  # half-size upload; Whisper is distributed in fp16
     processor.save_pretrained(out)
     (out / "train_config.json").write_text(json.dumps(asdict(cfg), indent=2, default=str))
     print(f"[train] merged model saved to {out}")
