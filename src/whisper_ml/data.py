@@ -56,14 +56,20 @@ def load_splits(cfg: DataConfig):  # pragma: no cover - needs network + datasets
 
     ds = load_dataset(cfg.imasc_id, split="train")
     ds = ds.rename_column(cfg.imasc_text_column, "sentence")
-    train_s, valid_s, test_s = speaker_split(
-        ds[cfg.imasc_speaker_column], test=cfg.test_speakers, valid=cfg.valid_speakers
-    )
     col = cfg.imasc_speaker_column
+    # IMaSC stores speakers as a ClassLabel (ints). Split on names (readable logs and config),
+    # then filter on the raw ids so the audio table is never rewritten.
+    feature = ds.features[col]
+    to_name = feature.int2str if hasattr(feature, "int2str") else (lambda x: x)
+    ids = ds[col]
+    names = {i: to_name(i) for i in set(ids)}
+    train_s, valid_s, test_s = speaker_split(names.values(), test=cfg.test_speakers, valid=cfg.valid_speakers)
+    ids_of = lambda group: {i for i, n in names.items() if n in group}  # noqa: E731
+    train_i, valid_i, test_i = ids_of(train_s), ids_of(valid_s), ids_of(test_s)
     splits = {
-        "train": ds.filter(lambda s: s in train_s, input_columns=col),
-        "validation": ds.filter(lambda s: s in valid_s, input_columns=col),
-        "test": ds.filter(lambda s: s in test_s, input_columns=col),
+        "train": ds.filter(lambda s: s in train_i, input_columns=col),
+        "validation": ds.filter(lambda s: s in valid_i, input_columns=col),
+        "test": ds.filter(lambda s: s in test_i, input_columns=col),
     }
     try:
         fl = load_dataset(cfg.fleurs_id, cfg.fleurs_config, split="test")
