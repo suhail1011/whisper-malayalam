@@ -18,3 +18,16 @@ jobs:
       - run: uv sync --group dev
       - run: uv run ruff check .
       - run: uv run pytest -q
+
+  train-stack:
+    name: training stack (CPU torch, tiny random Whisper)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --group dev
+      - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: uv pip install transformers datasets peft accelerate
+      - run: uv run --no-sync pytest -q tests/test_train_stack.py

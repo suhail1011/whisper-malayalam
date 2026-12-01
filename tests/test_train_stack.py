@@ -3,9 +3,9 @@
 Uses a randomly initialised tiny Whisper, so no downloads are needed.
 """
 
-import numpy as np
 import pytest
 
+np = pytest.importorskip("numpy")
 torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 peft = pytest.importorskip("peft")
