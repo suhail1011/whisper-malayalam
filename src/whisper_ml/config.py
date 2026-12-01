@@ -17,6 +17,9 @@ class TrainConfig:
 
     # LoRA
     use_lora: bool = True
+    # Adapt only the decoder and keep the audio encoder frozen. No gradients flow
+    # through the 32-layer encoder, which makes a T4 step ~3x faster.
+    freeze_encoder: bool = True
     lora_r: int = 32
     lora_alpha: int = 64
     lora_dropout: float = 0.05
@@ -29,7 +32,8 @@ class TrainConfig:
     per_device_batch_size: int = 16
     gradient_accumulation_steps: int = 1
     fp16: bool = True
-    gradient_checkpointing: bool = True
+    gradient_checkpointing: bool = False  # only worth it when training the encoder
+    dataloader_num_workers: int = 2  # overlap audio decoding with GPU work
     eval_steps: int = 500
     save_steps: int = 500
     generation_max_length: int = 225

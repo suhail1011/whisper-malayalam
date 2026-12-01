@@ -102,7 +102,7 @@ print(asr("audio.wav", generate_kwargs={{"language": "malayalam", "task": "trans
 ## Training
 
 - Data: IMaSC (CC-BY-SA-4.0, ~50 h, 8 speakers); speaker-disjoint train/validation/test.
-- Method: LoRA (r=32, alpha=64) on attention and MLP projections, fp16, merged after training.
+- Method: LoRA (r=32, alpha=64) on the decoder's attention and MLP projections with the audio encoder frozen, fp16, merged after training.
 - Hardware: a single free-tier Colab T4.
 
 ## Limitations

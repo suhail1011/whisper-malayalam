@@ -41,6 +41,13 @@ class SpeechCollator:  # pragma: no cover - exercised in the notebook
         return {"input_features": batch["input_features"], "labels": ids}
 
 
+def lora_target_modules(cfg: TrainConfig) -> list[str] | str:
+    """Module names for LoRA. With a frozen encoder, a regex restricted to the decoder."""
+    if not cfg.freeze_encoder:
+        return cfg.lora_targets
+    return rf"^model\.decoder\..*\.({'|'.join(cfg.lora_targets)})$"
+
+
 def _checkpointing_kwarg(args_cls, enabled: bool) -> dict:
     """transformers 5.x renamed gradient_checkpointing -> activation_checkpointing."""
     import dataclasses
@@ -90,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
     if cfg.use_lora:
         from peft import LoraConfig, get_peft_model
 
-        if cfg.gradient_checkpointing:
+        if cfg.gradient_checkpointing and not cfg.freeze_encoder:
             model.enable_input_require_grads()
         model = get_peft_model(
             model,
@@ -98,11 +105,13 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
                 r=cfg.lora_r,
                 lora_alpha=cfg.lora_alpha,
                 lora_dropout=cfg.lora_dropout,
-                target_modules=cfg.lora_targets,
+                target_modules=lora_target_modules(cfg),
                 bias="none",
             ),
         )
         model.print_trainable_parameters()
+    elif cfg.freeze_encoder:
+        model.model.encoder.requires_grad_(False)
 
     ds = load_splits(cfg.data)
 
@@ -139,6 +148,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
         metric_for_best_model="wer",
         greater_is_better=False,
         remove_unused_columns=False,
+        dataloader_num_workers=cfg.dataloader_num_workers,
         label_names=["labels"],
         report_to=["tensorboard"],
         seed=cfg.seed,

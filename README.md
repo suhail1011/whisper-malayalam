@@ -53,18 +53,23 @@ Or open the Colab notebook above, which runs all of these steps.
 | `src/whisper_ml/normalize.py` | Malayalam normalizer (+ a re-implementation of Whisper's basic normalizer, for comparison) |
 | `src/whisper_ml/metrics.py` | WER/CER, corpus aggregation, bootstrap CIs (pure Python) |
 | `src/whisper_ml/data.py` | IMaSC + FLEURS loading, speaker-disjoint split |
-| `src/whisper_ml/train.py` | LoRA fine-tuning with `Seq2SeqTrainer`; merges adapters at the end |
+| `src/whisper_ml/train.py` | Decoder LoRA fine-tuning with `Seq2SeqTrainer` (frozen encoder); merges adapters at the end |
 | `src/whisper_ml/evaluate.py` | Batch transcription and scoring of any number of checkpoints |
 | `src/whisper_ml/model_card.py` | Generates the HF model card from `results.json` |
 | `notebooks/train_colab.ipynb` | End-to-end Colab run |
 
 ## Training defaults
 
+The encoder is frozen because backpropagating through its 32 layers made a T4 step
+~15 s (about 8.5 h for 2000 steps). Decoder-only LoRA learns Malayalam text and
+spelling while keeping the run within a free Colab session; `freeze_encoder=False`
+in `TrainConfig` trains both.
+
 | | |
 |---|---|
 | Base | `openai/whisper-large-v3-turbo` (809M) |
-| Adapter | LoRA r=32, α=64 on q/k/v/out and fc1/fc2 |
-| Steps | 2000 × batch 16, lr 1e-4, fp16, gradient checkpointing |
+| Adapter | LoRA r=32, α=64 on the decoder's q/k/v/out (self- and cross-attention) and fc1/fc2; audio encoder frozen |
+| Steps | 2000 × batch 16, lr 1e-4, fp16 |
 | Data | IMaSC (~50 h, CC-BY-SA-4.0), 6 train / 1 valid / 1 test speakers |
 
 ## Prior work

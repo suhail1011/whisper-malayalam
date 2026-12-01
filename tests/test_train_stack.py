@@ -11,7 +11,7 @@ transformers = pytest.importorskip("transformers")
 peft = pytest.importorskip("peft")
 
 from whisper_ml.config import TrainConfig  # noqa: E402
-from whisper_ml.train import SpeechCollator, _checkpointing_kwarg  # noqa: E402
+from whisper_ml.train import SpeechCollator, _checkpointing_kwarg, lora_target_modules  # noqa: E402
 
 
 class _Tok:
@@ -90,3 +90,23 @@ def test_trainer_runs_two_steps_with_lora(tmp_path):
         data_collator=SpeechCollator(_Proc(), decoder_start_token_id=1),
     )  # fmt: skip
     assert trainer.train().global_step == 2
+
+
+def test_frozen_encoder_gets_no_lora_and_no_gradients():
+    cfg = TrainConfig()
+    assert cfg.freeze_encoder
+    model = peft.get_peft_model(
+        _tiny_model(), peft.LoraConfig(r=4, lora_alpha=8, target_modules=lora_target_modules(cfg), bias="none")
+    )
+    trainable = [n for n, p in model.named_parameters() if p.requires_grad]
+    assert trainable and all(".decoder." in n for n in trainable)
+    assert any("encoder_attn" in n for n in trainable) and any("fc1" in n for n in trainable)
+    out = model(input_features=torch.randn(2, 80, 3000), labels=torch.tensor([[5, 6, 2], [7, 2, -100]]))
+    out.loss.backward()
+    enc = model.base_model.model.model.encoder
+    assert all(p.grad is None for p in enc.parameters())
+
+
+def test_unfrozen_targets_are_plain_names():
+    cfg = TrainConfig(freeze_encoder=False)
+    assert lora_target_modules(cfg) == cfg.lora_targets
