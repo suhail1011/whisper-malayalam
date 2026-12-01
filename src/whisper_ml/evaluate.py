@@ -45,7 +45,9 @@ def transcribe(  # pragma: no cover
 
     device = 0 if torch.cuda.is_available() else -1
     dtype = torch.float16 if torch.cuda.is_available() else torch.float32
-    asr = pipeline("automatic-speech-recognition", model=model_id, device=device, dtype=dtype)
+    # chunk_length_s: FLEURS has clips over 30 s; without chunking they break batching (and truncating them
+    # would drop speech that is still in the reference). Clips of 30 s or less form a single chunk, unchanged.
+    asr = pipeline("automatic-speech-recognition", model=model_id, device=device, dtype=dtype, chunk_length_s=30)
     kwargs = {"language": language, "task": "transcribe"}
     n, chunk, out, t0 = len(dataset), batch_size * log_every, [], time.time()
     for i in range(0, n, chunk):
