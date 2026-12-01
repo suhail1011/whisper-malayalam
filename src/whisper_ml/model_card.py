@@ -42,8 +42,10 @@ def render(results: dict, model: str, baseline: str | None, repo_id: str, base_m
         for name, label in [(baseline, f"`{baseline}` (zero-shot)"), (model, "**this model**")]:
             if name and split in models.get(name, {}):
                 s = models[name][split]["scores"]
+                n = models[name][split].get("n")
+                test_set = SPLIT_NAMES.get(split, split) + (f" (n={n})" if n else "")
                 rows.append(
-                    f"| {SPLIT_NAMES.get(split, split)} | {label} | {_fmt(s['malayalam']['wer'])} | "
+                    f"| {test_set} | {label} | {_fmt(s['malayalam']['wer'])} | "
                     f"{_fmt(s['malayalam']['cer'])} | {_fmt(s['raw']['wer'])} | {_fmt(s['whisper_basic']['wer'])} |"
                 )
     examples = ours.get("test", next(iter(ours.values())))["examples"][:3]

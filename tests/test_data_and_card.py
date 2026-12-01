@@ -1,7 +1,7 @@
 import pytest
 
 from whisper_ml.data import speaker_split
-from whisper_ml.evaluate import summarize
+from whisper_ml.evaluate import pending_jobs, summarize
 from whisper_ml.model_card import render
 
 
@@ -52,3 +52,13 @@ def test_model_card_uses_only_reported_numbers():
     assert "0.00 [0.00–0.00]" in card  # perfect hypotheses on IMaSC test
     assert "40.00" in card
     assert "FLEURS ml_in test" in card
+
+
+def test_pending_jobs_resumes():
+    results = {"models": {"a": {"test": {}}}}
+    assert pending_jobs(results, ["a", "b"], ["test", "test_fleurs"]) == [
+        ("a", "test_fleurs"),
+        ("b", "test"),
+        ("b", "test_fleurs"),
+    ]
+    assert pending_jobs({}, ["a"], ["test"]) == [("a", "test")]
