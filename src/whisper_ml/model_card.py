@@ -110,7 +110,7 @@ base_model: {base_model}
 datasets: [thennal/IMaSC, google/fleurs]
 pipeline_tag: automatic-speech-recognition
 library_name: transformers
-tags: [whisper, malayalam, asr, lora, peft]
+tags: [whisper, malayalam, asr, lora]
 {model_index}---
 
 # {repo_id.split("/")[-1]}
