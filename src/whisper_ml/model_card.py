@@ -34,7 +34,40 @@ def _model_index(repo_id: str, base: str, model: dict) -> str:
     return "\n".join(lines)
 
 
-def render(results: dict, model: str, baseline: str | None, repo_id: str, base_model: str) -> str:
+def _preliminary_section(validation: dict) -> str:
+    val_set = f"IMaSC speaker {validation['speaker']} (n={validation['n']}, never seen in training)"
+    return f"""**Preliminary.** Test-set evaluation (held-out IMaSC test speaker and FLEURS,
+fine-tuned vs zero-shot baseline, with bootstrap CIs) is pending and will replace
+this section. The only numbers so far come from in-training validation:
+
+| Validation set | WER (ml-norm) | CER (ml-norm) |
+|---|---|---|
+| {val_set} | {validation["wer"]:.2f} | {validation["cer"]:.2f} |
+
+Scores are corpus-level, in %, after a Malayalam-aware normalizer (NFC, chillu
+unification, ZWJ/ZWNJ removal, punctuation). Whisper's own `BasicTextNormalizer`
+is not used because it splits Malayalam words at every vowel sign. The final
+checkpoint was selected on this set, so treat these numbers as optimistic."""
+
+
+def render(
+    results: dict | None,
+    model: str,
+    baseline: str | None,
+    repo_id: str,
+    base_model: str,
+    validation: dict | None = None,
+) -> str:
+    if results is None:
+        if validation is None:
+            raise ValueError("need results.json or validation scores")
+        results_md, model_index, examples_md = _preliminary_section(validation), "", ""
+    else:
+        results_md, model_index, examples_md = _results_sections(results, model, baseline, repo_id, base_model)
+    return _card(repo_id, base_model, results_md, model_index, examples_md)
+
+
+def _results_sections(results: dict, model: str, baseline: str | None, repo_id: str, base_model: str):
     models = results["models"]
     ours = models[model]
     rows = []
@@ -50,29 +83,7 @@ def render(results: dict, model: str, baseline: str | None, repo_id: str, base_m
                 )
     examples = ours.get("test", next(iter(ours.values())))["examples"][:3]
     ex_md = "\n".join(f"- ref: {e['ref']}\n  hyp: {e['hyp']}" for e in examples)
-
-    return f"""---
-language: [ml]
-license: apache-2.0
-base_model: {base_model}
-datasets: [thennal/IMaSC, google/fleurs]
-pipeline_tag: automatic-speech-recognition
-library_name: transformers
-tags: [whisper, malayalam, asr, lora, peft]
-{_model_index(repo_id, base_model, ours)}
----
-
-# {repo_id.split("/")[-1]}
-
-`{base_model}` fine-tuned with LoRA on Malayalam speech (IMaSC), merged into
-the base weights so it loads like any Whisper checkpoint.
-
-Training code, evaluation and the notebook to reproduce this model:
-https://github.com/suhail1011/whisper-malayalam
-
-## Results
-
-Corpus-level WER / CER in %, with 95% bootstrap confidence intervals over
+    results_md = f"""Corpus-level WER / CER in %, with 95% bootstrap confidence intervals over
 utterances. IMaSC test speakers were **never seen in training** (speaker-disjoint
 split); FLEURS is out-of-domain read speech.
 
@@ -86,7 +97,33 @@ combining marks, so that normalizer splits words into fragments and produces
 misleadingly low WER. The *ml-norm* column uses a Malayalam-aware normalizer
 (NFC, chillu unification, ZWJ/ZWNJ removal, punctuation) and is the number to
 compare. The Whisper-basic column is shown only so results can be compared with
-model cards that used it.
+model cards that used it."""
+    examples_md = f"\n## Sample outputs (IMaSC test)\n\n{ex_md}\n"
+    return results_md, _model_index(repo_id, base_model, ours) + "\n", examples_md
+
+
+def _card(repo_id: str, base_model: str, results_md: str, model_index: str, examples_md: str) -> str:
+    return f"""---
+language: [ml]
+license: apache-2.0
+base_model: {base_model}
+datasets: [thennal/IMaSC, google/fleurs]
+pipeline_tag: automatic-speech-recognition
+library_name: transformers
+tags: [whisper, malayalam, asr, lora, peft]
+{model_index}---
+
+# {repo_id.split("/")[-1]}
+
+`{base_model}` fine-tuned with LoRA on Malayalam speech (IMaSC), merged into
+the base weights so it loads like any Whisper checkpoint.
+
+Training code, evaluation and the notebook to reproduce this model:
+https://github.com/suhail1011/whisper-malayalam
+
+## Results
+
+{results_md}
 
 ## Usage
 
@@ -97,10 +134,7 @@ asr = pipeline("automatic-speech-recognition", model="{repo_id}")
 print(asr("audio.wav", generate_kwargs={{"language": "malayalam", "task": "transcribe"}})["text"])
 ```
 
-## Sample outputs (IMaSC test)
-
-{ex_md}
-
+{examples_md}
 ## Training
 
 - Data: IMaSC (CC-BY-SA-4.0, ~50 h, 8 speakers); speaker-disjoint train/validation/test.
@@ -123,14 +157,21 @@ includes `thennal/whisper-medium-ml` and `smcproject/Malwhisper-v1-medium`.
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("results")
+    p.add_argument("results", nargs="?", help="results.json from evaluate.py; omit for a preliminary card")
     p.add_argument("--model", required=True)
     p.add_argument("--baseline")
     p.add_argument("--repo-id", required=True)
     p.add_argument("--base-model", default="openai/whisper-large-v3-turbo")
+    p.add_argument("--val-wer", type=float)
+    p.add_argument("--val-cer", type=float)
+    p.add_argument("--val-n", type=int)
+    p.add_argument("--val-speaker")
     args = p.parse_args(argv)
-    results = json.loads(Path(args.results).read_text())
-    print(render(results, args.model, args.baseline, args.repo_id, args.base_model))
+    results = json.loads(Path(args.results).read_text()) if args.results else None
+    validation = None
+    if args.val_wer is not None:
+        validation = {"wer": args.val_wer, "cer": args.val_cer, "n": args.val_n, "speaker": args.val_speaker}
+    print(render(results, args.model, args.baseline, args.repo_id, args.base_model, validation))
 
 
 if __name__ == "__main__":

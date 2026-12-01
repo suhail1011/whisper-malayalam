@@ -62,3 +62,13 @@ def test_pending_jobs_resumes():
         ("b", "test_fleurs"),
     ]
     assert pending_jobs({}, ["a"], ["test"]) == [("a", "test")]
+
+
+def test_preliminary_card_has_only_validation_numbers():
+    val = {"wer": 47.46, "cer": 7.882, "n": 500, "speaker": "Sonu"}
+    card = render(None, "m", None, "Suhail1011/whisper-ml", "openai/whisper-large-v3-turbo", validation=val)
+    assert "Preliminary" in card and "47.46" in card and "7.88" in card and "n=500" in card
+    assert "model-index" not in card and "Sample outputs" not in card
+    assert card.startswith("---\nlanguage: [ml]") and "\n---\n\n# whisper-ml" in card
+    with pytest.raises(ValueError):
+        render(None, "m", None, "a/b", "c")
