@@ -9,22 +9,30 @@ reports numbers you can trust.
 
 **Model:** [Suhail1011/whisper-large-v3-turbo-malayalam](https://huggingface.co/Suhail1011/whisper-large-v3-turbo-malayalam)
 
-## Results (preliminary)
+## Results
 
-First run: 2000 steps of decoder LoRA on a free Colab T4 (~2.5 h).
+Test-set evaluation of the first run (2000 steps of decoder LoRA on a free Colab
+T4, ~2.5 h) against zero-shot `whisper-large-v3-turbo`. Corpus-level %, Malayalam-aware
+normalization, 95% bootstrap confidence intervals over utterances.
 
-| Validation step | WER (ml-norm) | CER (ml-norm) |
-|---|---|---|
-| 500 | 59.79 | 11.57 |
-| 1500 | 49.08 | 8.14 |
-| 2000 (final) | **47.46** | **7.88** |
+| Test set | Model | WER | CER |
+|---|---|---|---|
+| IMaSC, held-out speaker *Vidhya* (3242 clips) | zero-shot turbo | 130.93 [126.02–136.05] | 102.50 [100.53–104.83] |
+| | **fine-tuned** | **44.87** [44.01–45.69] | **7.98** [7.77–8.19] |
+| FLEURS `ml_in` test, out of domain (958 clips) | zero-shot turbo | 112.16 [110.07–114.85] | 97.44 [95.98–98.83] |
+| | **fine-tuned** | **63.17** [61.88–64.38] | **20.33** [19.34–21.35] |
 
-In-training validation on 500 clips from IMaSC speaker *Sonu*, who is not in
-the training set; corpus-level %, Malayalam-aware normalization. The checkpoint
-was selected on this set, so these numbers are optimistic. Test-set evaluation
-(held-out speaker *Vidhya* and FLEURS, against zero-shot `whisper-large-v3-turbo`,
-with bootstrap CIs) is pending; it ran out of free GPU time and will replace
-this table.
+- The test speaker was never seen in training or used for checkpoint selection
+  (validation used speaker *Sonu*: WER 47.46 / CER 7.88 at step 2000).
+- Zero-shot error rates exceed 100% because the base model, even with
+  `language="malayalam"` forced, often writes the speech phonetically in
+  Devanagari script and sometimes repeats itself.
+- With Whisper's `BasicTextNormalizer` the same fine-tuned outputs score
+  WER 14.06 (IMaSC) and 28.79 (FLEURS): that normalizer splits Malayalam words at
+  every vowel sign, so it makes WER look far lower than it is.
+- Greedy decoding, fp16, batch size 8; FLEURS clips over 30 s are transcribed in
+  30 s chunks. Full per-normalizer scores and sample transcripts: `results.json` on
+  the [model page](https://huggingface.co/Suhail1011/whisper-large-v3-turbo-malayalam/blob/main/results.json).
 
 ## Why another Malayalam Whisper?
 
