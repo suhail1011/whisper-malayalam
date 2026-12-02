@@ -38,6 +38,7 @@ class TrainConfig:
     save_steps: int = 500
     generation_max_length: int = 225
     seed: int = 42
+    report_to: list[str] = field(default_factory=lambda: ["tensorboard"])  # e.g. ["mlflow", "tensorboard"]
 
     # Validation is generation-based and slow; 500 utterances keeps each eval to a few minutes.
     data: DataConfig = field(default_factory=lambda: DataConfig(max_eval_samples=500))

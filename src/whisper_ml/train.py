@@ -162,7 +162,7 @@ def train(cfg: TrainConfig, resume: bool = False) -> Path:  # pragma: no cover -
         remove_unused_columns=False,
         dataloader_num_workers=cfg.dataloader_num_workers,
         label_names=["labels"],
-        report_to=["tensorboard"],
+        report_to=cfg.report_to,
         seed=cfg.seed,
     )
     trainer = Seq2SeqTrainer(
