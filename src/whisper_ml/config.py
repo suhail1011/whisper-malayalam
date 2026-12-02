@@ -30,6 +30,8 @@ class TrainConfig:
     warmup_steps: int = 100
     max_steps: int = 2000
     per_device_batch_size: int = 16
+    # Validation generates text while training state is still in memory; a smaller batch keeps it on small GPUs.
+    per_device_eval_batch_size: int | None = None  # None -> per_device_batch_size
     gradient_accumulation_steps: int = 1
     fp16: bool = True
     gradient_checkpointing: bool = False  # only worth it when training the encoder
