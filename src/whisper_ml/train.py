@@ -87,7 +87,11 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
         cfg.eval_steps = cfg.save_steps = args.eval_steps
     if args.max_eval_samples:
         cfg.data.max_eval_samples = args.max_eval_samples
+    train(cfg, resume=args.resume)
 
+
+def train(cfg: TrainConfig, resume: bool = False) -> Path:  # pragma: no cover - needs GPU stack
+    """Fine-tune per `cfg`, merge LoRA adapters, save an fp16 model to `<output_dir>/final` and return that path."""
     import torch
     from transformers import Seq2SeqTrainer, Seq2SeqTrainingArguments, WhisperForConditionalGeneration, WhisperProcessor
 
@@ -170,7 +174,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
         compute_metrics=compute_metrics,
         processing_class=processor,
     )
-    trainer.train(resume_from_checkpoint=args.resume or None)
+    trainer.train(resume_from_checkpoint=resume or None)
 
     out = Path(cfg.output_dir) / "final"
     if cfg.use_lora:
@@ -179,6 +183,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs GPU
     processor.save_pretrained(out)
     (out / "train_config.json").write_text(json.dumps(asdict(cfg), indent=2, default=str))
     print(f"[train] merged model saved to {out}")
+    return out
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -19,10 +19,12 @@ SAMPLING_RATE = 16_000
 @dataclass
 class DataConfig:
     imasc_id: str = "thennal/IMaSC"
+    imasc_revision: str | None = None  # dataset commit SHA; pin it for reproducible runs
     imasc_text_column: str = "text"
     imasc_speaker_column: str = "speaker"
     fleurs_id: str = "google/fleurs"
     fleurs_config: str = "ml_in"
+    fleurs_revision: str | None = None
     fleurs_text_column: str = "transcription"
     test_speakers: list[str] = field(default_factory=list)  # empty -> choose deterministically
     valid_speakers: list[str] = field(default_factory=list)
@@ -54,7 +56,7 @@ def load_splits(cfg: DataConfig):  # pragma: no cover - needs network + datasets
     """Return a DatasetDict with train / validation / test (IMaSC) and test_fleurs."""
     from datasets import Audio, DatasetDict, load_dataset
 
-    ds = load_dataset(cfg.imasc_id, split="train")
+    ds = load_dataset(cfg.imasc_id, split="train", revision=cfg.imasc_revision)
     ds = ds.rename_column(cfg.imasc_text_column, "sentence")
     col = cfg.imasc_speaker_column
     # IMaSC stores speakers as a ClassLabel (ints). Split on names (readable logs and config),
@@ -72,7 +74,7 @@ def load_splits(cfg: DataConfig):  # pragma: no cover - needs network + datasets
         "test": ds.filter(lambda s: s in test_i, input_columns=col),
     }
     try:
-        fl = load_dataset(cfg.fleurs_id, cfg.fleurs_config, split="test")
+        fl = load_dataset(cfg.fleurs_id, cfg.fleurs_config, split="test", revision=cfg.fleurs_revision)
         splits["test_fleurs"] = fl.rename_column(cfg.fleurs_text_column, "sentence")
     except Exception as exc:  # FLEURS is optional; IMaSC alone is enough to train
         print(f"[data] FLEURS unavailable, skipping out-of-domain test: {exc}")

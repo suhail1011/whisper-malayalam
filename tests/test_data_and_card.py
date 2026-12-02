@@ -72,3 +72,11 @@ def test_preliminary_card_has_only_validation_numbers():
     assert card.startswith("---\nlanguage: [ml]") and "\n---\n\n# whisper-ml" in card
     with pytest.raises(ValueError):
         render(None, "m", None, "a/b", "c")
+
+
+def test_card_notes_and_training_section():
+    args = (_results(), "ours", "base", "me/m", "openai/whisper-small")
+    card = render(*args, notes=["**Note.** First note."], training_md="- Trained by a pipeline.")
+    assert "**Note.** First note." in card
+    assert "- Trained by a pipeline." in card and "Colab T4" not in card
+    assert "Colab T4" in render(*args)

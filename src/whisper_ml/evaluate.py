@@ -59,30 +59,29 @@ def transcribe(  # pragma: no cover
     return out
 
 
-def main(argv: list[str] | None = None) -> None:  # pragma: no cover
-    p = argparse.ArgumentParser()
-    p.add_argument("--model", action="append", required=True, help="model id or path; repeatable")
-    p.add_argument("--splits", nargs="+", default=["test", "test_fleurs"])
-    p.add_argument("--max-samples", type=int)
-    p.add_argument("--batch-size", type=int, default=16)
-    p.add_argument("--out", default="results.json")
-    args = p.parse_args(argv)
-
+def run_evaluation(  # pragma: no cover - needs GPU stack and datasets
+    models: list[str],
+    data_cfg=None,
+    splits: list[str] | tuple[str, ...] = ("test", "test_fleurs"),
+    batch_size: int = 16,
+    out: str | Path = "results.json",
+) -> dict:
+    """Evaluate each model on each split, saving `out` after every job and skipping jobs already in it."""
     from .data import DataConfig, load_splits
 
-    out = Path(args.out)
+    out = Path(out)
     results: dict = json.loads(out.read_text()) if out.exists() else {"models": {}}
-    jobs = pending_jobs(results, args.model, args.splits)
+    jobs = pending_jobs(results, list(models), list(splits))
     if not jobs:
         print(f"[eval] all results already in {out}")
-        return
-    ds = load_splits(DataConfig(max_eval_samples=args.max_samples))
+        return results
+    ds = load_splits(data_cfg or DataConfig())
     for model_id, split in jobs:
         if split not in ds:
             continue
         print(f"[eval] {model_id} on {split} ({len(ds[split])} clips)", flush=True)
         refs = list(ds[split]["sentence"])
-        hyps = transcribe(model_id, ds[split], args.batch_size)
+        hyps = transcribe(model_id, ds[split], batch_size)
         entry = {
             "n": len(refs),
             "scores": summarize(refs, hyps),
@@ -93,6 +92,21 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover
         m = entry["scores"]["malayalam"]
         print(f"[eval] {model_id} {split}: WER {m['wer']['value']} CER {m['cer']['value']} -> saved", flush=True)
     print(f"[eval] wrote {out}")
+    return results
+
+
+def main(argv: list[str] | None = None) -> None:  # pragma: no cover
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", action="append", required=True, help="model id or path; repeatable")
+    p.add_argument("--splits", nargs="+", default=["test", "test_fleurs"])
+    p.add_argument("--max-samples", type=int)
+    p.add_argument("--batch-size", type=int, default=16)
+    p.add_argument("--out", default="results.json")
+    args = p.parse_args(argv)
+
+    from .data import DataConfig
+
+    run_evaluation(args.model, DataConfig(max_eval_samples=args.max_samples), args.splits, args.batch_size, args.out)
 
 
 if __name__ == "__main__":  # pragma: no cover

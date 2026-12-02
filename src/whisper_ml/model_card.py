@@ -57,14 +57,20 @@ def render(
     repo_id: str,
     base_model: str,
     validation: dict | None = None,
+    notes: list[str] | None = None,
+    training_md: str | None = None,
 ) -> str:
+    """Render the card. `notes` are extra paragraphs after the results table; `training_md` replaces the
+    default Training section (the Colab T4 run) for models trained another way."""
     if results is None:
         if validation is None:
             raise ValueError("need results.json or validation scores")
         results_md, model_index, examples_md = _preliminary_section(validation), "", ""
     else:
         results_md, model_index, examples_md = _results_sections(results, model, baseline, repo_id, base_model)
-    return _card(repo_id, base_model, results_md, model_index, examples_md)
+    if notes:
+        results_md += "\n\n" + "\n\n".join(notes)
+    return _card(repo_id, base_model, results_md, model_index, examples_md, training_md or DEFAULT_TRAINING)
 
 
 def _results_sections(results: dict, model: str, baseline: str | None, repo_id: str, base_model: str):
@@ -102,7 +108,13 @@ model cards that used it."""
     return results_md, _model_index(repo_id, base_model, ours) + "\n", examples_md
 
 
-def _card(repo_id: str, base_model: str, results_md: str, model_index: str, examples_md: str) -> str:
+DEFAULT_TRAINING = """- Data: IMaSC (CC-BY-SA-4.0, ~50 h, 8 speakers); speaker-disjoint train/validation/test.
+- Method: LoRA (r=32, alpha=64) on the decoder's attention and MLP projections, audio encoder
+  frozen, fp16 mixed precision, adapters merged after training.
+- Hardware: a single free-tier Colab T4."""
+
+
+def _card(repo_id: str, base_model: str, results_md: str, model_index: str, examples_md: str, training_md: str) -> str:
     return f"""---
 language: [ml]
 license: apache-2.0
@@ -137,10 +149,7 @@ print(asr("audio.wav", generate_kwargs={{"language": "malayalam", "task": "trans
 {examples_md}
 ## Training
 
-- Data: IMaSC (CC-BY-SA-4.0, ~50 h, 8 speakers); speaker-disjoint train/validation/test.
-- Method: LoRA (r=32, alpha=64) on the decoder's attention and MLP projections, audio encoder
-  frozen, fp16 mixed precision, adapters merged after training.
-- Hardware: a single free-tier Colab T4.
+{training_md}
 
 ## Limitations
 
@@ -166,12 +175,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--val-cer", type=float)
     p.add_argument("--val-n", type=int)
     p.add_argument("--val-speaker")
+    p.add_argument("--note-file", action="append", help="markdown file appended after the results; repeatable")
     args = p.parse_args(argv)
     results = json.loads(Path(args.results).read_text()) if args.results else None
     validation = None
     if args.val_wer is not None:
         validation = {"wer": args.val_wer, "cer": args.val_cer, "n": args.val_n, "speaker": args.val_speaker}
-    print(render(results, args.model, args.baseline, args.repo_id, args.base_model, validation))
+    notes = [Path(f).read_text().strip() for f in args.note_file or []]
+    print(render(results, args.model, args.baseline, args.repo_id, args.base_model, validation, notes))
 
 
 if __name__ == "__main__":

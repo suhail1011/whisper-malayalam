@@ -70,6 +70,12 @@ python -m whisper_ml.model_card results.json --model outputs/whisper-large-v3-tu
 
 Or open the Colab notebook above, which runs all of these steps.
 
+The published card adds two notes kept in `card_notes/`; append
+`--note-file card_notes/zero_shot.md --note-file card_notes/eval_setup.md` to reproduce it exactly.
+For a scripted pipeline, `whisper_ml.train.train(cfg)` and `whisper_ml.evaluate.run_evaluation(...)` are
+the same steps as Python functions, and `DataConfig(imasc_revision=..., fleurs_revision=...)` pins the
+dataset commits.
+
 ## Layout
 
 | Path | What |
